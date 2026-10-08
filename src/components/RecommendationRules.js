@@ -261,10 +261,10 @@ const getRuleBasedRecommendations = (
             sourceCode
         );
 
-    const hasJavaFunction =
-        /\b(public|private|protected|static)\s+[\w<>\[\]]+\s+\w+\s*\(/.test(
-            sourceCode
-        );
+   const hasJavaFunction =
+    /\b(public|private|protected|static)\s+[\w<>]+(?:\[\])*\s+\w+\s*\(/.test(
+        sourceCode
+    );
 
     const hasCppFunction =
         /\b(int|void|float|double|bool|char|string)\s+\w+\s*\([^;]*\)\s*\{/.test(
