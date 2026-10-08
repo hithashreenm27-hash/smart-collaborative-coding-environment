@@ -7,7 +7,11 @@ export const initSocket = async () => {
         timeout: 10000,
         transports: ['websocket'],
     };
-    return io("localhost:2000", options);
+    const BACKEND_URL =
+    process.env.REACT_APP_BACKEND_URL ||
+    "http://localhost:2000";
+
+return io(BACKEND_URL, options);
    // return io(process.env.REACT_APP_BACKEND_URL, options); if using env
 
 };

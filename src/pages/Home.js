@@ -21,8 +21,12 @@ const createNewRoom = async (e) => {
     const id = uuidV4();
     const cleanUsername = username.trim();
 
-    try {
-        await axios.post('http://localhost:2000/api/rooms', {
+   try {
+    const BACKEND_URL =
+        process.env.REACT_APP_BACKEND_URL ||
+        "http://localhost:2000";
+
+    await axios.post(`${BACKEND_URL}/api/rooms`, {
             roomId: id,
             username: cleanUsername,
         });

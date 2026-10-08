@@ -348,8 +348,12 @@ const handleDisconnected = ({
                 }
             );
 
-            const response = await axios.post(
-                'http://localhost:2000/run',
+            const BACKEND_URL =
+    process.env.REACT_APP_BACKEND_URL ||
+    "http://localhost:2000";
+
+const response = await axios.post(
+    `${BACKEND_URL}/run`,
                 {
                     code: editorCode,
                     language: lang,

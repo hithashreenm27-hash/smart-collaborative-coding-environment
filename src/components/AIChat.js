@@ -26,7 +26,11 @@ const AIChat = ({ code, language }) => {
         setInput('');
 
         try {
-            const response = await fetch('http://localhost:2000/ai/chat', {
+           const BACKEND_URL =
+    process.env.REACT_APP_BACKEND_URL ||
+    "http://localhost:2000";
+
+const response = await fetch(`${BACKEND_URL}/ai/chat`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',

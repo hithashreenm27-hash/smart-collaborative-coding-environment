@@ -494,10 +494,14 @@ const top =
                 'Requesting AI code suggestion...'
             );
 
-            const response =
-                await fetch(
-                    'http://localhost:2000/ai/complete',
-                    {
+            const BACKEND_URL =
+    process.env.REACT_APP_BACKEND_URL ||
+    "http://localhost:2000";
+
+const response =
+    await fetch(
+        `${BACKEND_URL}/ai/complete`,
+        {
                         method: 'POST',
 
                         headers: {
