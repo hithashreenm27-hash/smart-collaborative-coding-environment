@@ -26,8 +26,7 @@ const Editor = ({
     const remoteCursorsRef = useRef({});
     const isRemoteChangeRef = useRef(false);
 
-    // AI completion
-    const completionTimerRef = useRef(null);
+    
     const lastAIRequestRef = useRef(0);
     const completionCacheRef = useRef({});
     const ghostBookmarkRef = useRef(null);
@@ -493,30 +492,24 @@ const top =
             console.log(
                 'Requesting AI code suggestion...'
             );
-
-            const BACKEND_URL =
+const BACKEND_URL =
     process.env.REACT_APP_BACKEND_URL ||
     "http://localhost:2000";
 
-const response =
-    await fetch(
-        `${BACKEND_URL}/ai/complete`,
-        {
-                        method: 'POST',
-
-                        headers: {
-                            'Content-Type':
-                                'application/json',
-                        },
-
-                        body:
-                            JSON.stringify({
-                                code,
-                                language:
-                                    lang,
-                            }),
-                    }
-                );
+const response = await fetch(
+    `${BACKEND_URL}/ai/complete`,
+    {
+        method: 'POST',
+        headers: {
+            'Content-Type':
+                'application/json',
+        },
+        body: JSON.stringify({
+            code,
+            language: lang,
+        }),
+    }
+);
 
             if (!response.ok) {
                 console.log(
@@ -619,24 +612,7 @@ const response =
     // SCHEDULE AI COMPLETION
     // --------------------------------------------------
 
-    const scheduleAICompletion = (
-        editor
-    ) => {
-        if (
-            completionTimerRef.current
-        ) {
-            clearTimeout(
-                completionTimerRef.current
-            );
-        }
 
-        completionTimerRef.current =
-            setTimeout(() => {
-                requestAICompletion(
-                    editor
-                );
-            }, 600);
-    };
 
     // --------------------------------------------------
     // EDITOR SETUP
@@ -807,7 +783,7 @@ const response =
              * caused by accepting a suggestion.
              */
 
-            // Automatic AI completion disabled
+            
         };
 
         editor.on(
@@ -950,25 +926,24 @@ const response =
             );
         };
 
-        if (
-            socketRef.current
-        ) {
-            socketRef.current.on(
-                ACTIONS.CODE_CHANGE,
-                handleCodeChange
-            );
+       const socket = socketRef.current;
 
-            socketRef.current.on(
-                ACTIONS.CURSOR_CHANGE,
-                handleCursorChange
-            );
+if (socket) {
+    socket.on(
+        ACTIONS.CODE_CHANGE,
+        handleCodeChange
+    );
 
-            socketRef.current.on(
-                ACTIONS.DISCONNECTED,
-                handleDisconnected
-            );
-        }
+    socket.on(
+        ACTIONS.CURSOR_CHANGE,
+        handleCursorChange
+    );
 
+    socket.on(
+        ACTIONS.DISCONNECTED,
+        handleDisconnected
+    );
+}
         // --------------------------------------------------
         // INITIAL REFRESH
         // --------------------------------------------------
@@ -983,34 +958,26 @@ const response =
         // --------------------------------------------------
 
         return () => {
-            if (
-                completionTimerRef.current
-            ) {
-                clearTimeout(
-                    completionTimerRef.current
-                );
-            }
+          
 
             clearGhostText();
 
-            if (
-                socketRef.current
-            ) {
-                socketRef.current.off(
-                    ACTIONS.CODE_CHANGE,
-                    handleCodeChange
-                );
+           if (socket) {
+    socket.off(
+        ACTIONS.CODE_CHANGE,
+        handleCodeChange
+    );
 
-                socketRef.current.off(
-                    ACTIONS.CURSOR_CHANGE,
-                    handleCursorChange
-                );
+    socket.off(
+        ACTIONS.CURSOR_CHANGE,
+        handleCursorChange
+    );
 
-                socketRef.current.off(
-                    ACTIONS.DISCONNECTED,
-                    handleDisconnected
-                );
-            }
+    socket.off(
+        ACTIONS.DISCONNECTED,
+        handleDisconnected
+    );
+}
 
             Object.values(
                 remoteCursorsRef.current

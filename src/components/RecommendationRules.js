@@ -138,7 +138,7 @@ const getRuleBasedRecommendations = (
     // ==================================================
 
     const hasArraySyntax =
-        /\[[^\]]*\]/.test(sourceCode);
+    /\[[^\]]*\]/.test(sourceCode);
 
     const hasArrayKeyword =
         /\barray\b/.test(text);
