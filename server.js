@@ -647,98 +647,68 @@ socket
 // AI CHAT USING GEMINI
 // ==========================================================
 
+
 app.post('/ai/chat', async (req, res) => {
     try {
-        const {
-            message,
-            code,
-            language,
-        } = req.body;
+        const { message, code, language } = req.body;
 
-        if (
-            !message ||
-            !message.trim()
-        ) {
+        if (!message || !message.trim()) {
             return res.status(400).json({
-                error: 'Message is required',
+                error: 'Message is required'
             });
         }
 
-        const prompt = `
-You are an AI coding assistant inside a collaborative code editor.
+        const prompt = `You are a fast, helpful coding assistant.
 
-Programming language: ${
-            language || 'Not specified'
-        }
+Programming language: ${language || 'Not specified'}
 
-Current editor code:
-${
-            code ||
-            'No code has been written yet.'
-        }
+Current code:
+${(code || 'No code provided').slice(0, 1500)}
 
-User request:
-${message}
+User question: ${message}
 
-Please answer the user's request based on the current editor code.
-`;
+Give a direct, concise and well-structured answer.
+Use headings and code blocks when useful.`;
 
         let response;
 
-        for (
-            let attempt = 1;
-            attempt <= 3;
-            attempt++
-        ) {
-            try {
-                response =
-                    await ai.models.generateContent(
-                        {
-                            model:
-                                'gemini-3.5-flash',
-                            contents:
-                                prompt,
-                        }
-                    );
-
-                break;
-            } catch (error) {
-                if (
-                    error.status === 503 &&
-                    attempt < 3
-                ) {
-                    console.log(
-                        `Gemini busy. Retrying (${attempt}/3)...`
-                    );
-
-                    await new Promise(
-                        (resolve) =>
-                            setTimeout(
-                                resolve,
-                                2000
-                            )
-                    );
-                } else {
-                    throw error;
+        try {
+            response = await ai.models.generateContent({
+                model: 'gemini-3.5-flash',
+                contents: prompt,
+                config: {
+                    maxOutputTokens: 256,
+                    temperature: 0.2
                 }
+            });
+        } catch (error) {
+            if (error.status === 503) {
+                response = await ai.models.generateContent({
+                    model: 'gemini-3.5-flash',
+                    contents: prompt,
+                    config: {
+                        maxOutputTokens: 256,
+                        temperature: 0.2
+                    }
+                });
+            } else {
+                throw error;
             }
         }
 
-        res.json({
-            reply: response.text,
+        return res.json({
+            reply: response.text || 'No response generated.'
         });
-    } catch (error) {
-        console.error(
-            'Gemini AI error:',
-            error
-        );
 
-        res.status(500).json({
-            error:
-                'Unable to get AI response',
+    } catch (error) {
+        console.error('Gemini AI error:', error);
+
+        return res.status(500).json({
+            error: 'Unable to get AI response'
         });
     }
 });
+
 
 // ==========================================================
 // AI INLINE CODE COMPLETION USING GEMINI
@@ -785,10 +755,10 @@ Rules:
             let response;
 
             for (
-                let attempt = 1;
-                attempt <= 3;
-                attempt++
-            ) {
+    let attempt = 1;
+    attempt <= 2;
+    attempt++
+) {
                 try {
                     response =
                         await ai.models.generateContent(
@@ -815,7 +785,7 @@ Rules:
                             (resolve) =>
                                 setTimeout(
                                     resolve,
-                                    2000
+                                    500
                                 )
                         );
                     } else {

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import ReactMarkdown from 'react-markdown';
 
 const AIChat = ({ code, language }) => {
     const [messages, setMessages] = useState([
@@ -115,7 +116,12 @@ const response = await fetch(`${BACKEND_URL}/ai/chat`, {
                                 ? 'userMessage'
                                 : 'aiMessage'
                         }>
-                            {message.text}
+ {message.sender === 'ai' ? (
+    <ReactMarkdown>{message.text}</ReactMarkdown>
+) : (
+    message.text
+)
+}                          
                         </div>
                     </div>
                 ))}
@@ -154,12 +160,12 @@ const response = await fetch(`${BACKEND_URL}/ai/chat`, {
                     />
 
                     <button
-                        className="sendButton"
-                        onClick={() => sendMessage()}
-                        title="Send message"
-                    >
-                        ↑
-                    </button>
+    className="sendButton"
+    onClick={() => sendMessage()}
+    title="Send message"
+>
+    ↑
+</button>
                 </div>
 
                 <p className="chatFooter">
