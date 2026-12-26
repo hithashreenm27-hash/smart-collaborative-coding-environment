@@ -23,7 +23,7 @@ const createNewRoom = async (e) => {
 
    try {
     const BACKEND_URL =
-        process.env.REACT_APP_BACKEND_URL ||
+        process.env.REACT_APP_BACKEND_URL_NEW  ||
         "http://localhost:2000";
 
     await axios.post(`${BACKEND_URL}/api/rooms`, {

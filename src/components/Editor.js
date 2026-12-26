@@ -493,7 +493,7 @@ const top =
                 'Requesting AI code suggestion...'
             );
 const BACKEND_URL =
-    process.env.REACT_APP_BACKEND_URL ||
+    process.env.REACT_APP_BACKEND_URL_NEW  ||
     "http://localhost:2000";
 
 const response = await fetch(

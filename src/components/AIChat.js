@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 
 const BACKEND_URL =
-    process.env.REACT_APP_BACKEND_URL ||
+    process.env.REACT_APP_BACKEND_URL_NEW ||
     'http://localhost:2000';
 
 const AIChat = ({ code, language }) => {
