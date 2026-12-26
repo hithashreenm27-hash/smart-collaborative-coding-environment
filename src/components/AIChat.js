@@ -1,5 +1,10 @@
+
 import React, { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
+
+const BACKEND_URL =
+    process.env.REACT_APP_BACKEND_URL ||
+    'http://localhost:2000';
 
 const AIChat = ({ code, language }) => {
     const [messages, setMessages] = useState([
@@ -10,60 +15,103 @@ const AIChat = ({ code, language }) => {
     ]);
 
     const [input, setInput] = useState('');
+    const [isLoading, setIsLoading] = useState(false);
 
     const sendMessage = async (messageText = input) => {
-        if (messageText.trim() === '') return;
+        if (!messageText.trim() || isLoading) return;
 
-        const userMessage = {
-            sender: 'user',
-            text: messageText
-        };
-
-        setMessages((prevMessages) => [
-            ...prevMessages,
-            userMessage
+        setMessages(prev => [
+            ...prev,
+            {
+                sender: 'user',
+                text: messageText
+            },
+            {
+                sender: 'ai',
+                text: ''
+            }
         ]);
 
         setInput('');
+        setIsLoading(true);
 
         try {
-           const BACKEND_URL =
-    process.env.REACT_APP_BACKEND_URL ||
-    "http://localhost:2000";
-
-const response = await fetch(`${BACKEND_URL}/ai/chat`, {
+            const response = await fetch(`${BACKEND_URL}/ai/chat`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                 },
                 body: JSON.stringify({
-    message: messageText,
-    code: code || '',
-    language: language || '',
-}),
+                    message: messageText,
+                    code: code || '',
+                    language: language || '',
+                }),
             });
 
-            const data = await response.json();
+            if (!response.ok) {
+                let errorMessage = 'AI service is temporarily unavailable.';
 
-            const aiMessage = {
-                sender: 'ai',
-                text: data.reply || data.error || 'Sorry, I could not get a response.',
-            };
+                try {
+                    const data = await response.json();
+                    errorMessage = data.error || errorMessage;
+                } catch (e) {}
 
-            setMessages((prevMessages) => [
-                ...prevMessages,
-                aiMessage,
-            ]);
+                throw new Error(errorMessage);
+            }
+
+            if (!response.body) {
+                throw new Error('Streaming is not supported by this response.');
+            }
+
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+
+            let fullResponse = '';
+
+            while (true) {
+                const { value, done } = await reader.read();
+
+                if (done) break;
+
+                fullResponse += decoder.decode(value, {
+                    stream: true
+                });
+
+                setMessages(prev => {
+                    const updated = [...prev];
+                    updated[updated.length - 1] = {
+                        sender: 'ai',
+                        text: fullResponse
+                    };
+                    return updated;
+                });
+            }
+
+            fullResponse += decoder.decode();
+
+            setMessages(prev => {
+                const updated = [...prev];
+                updated[updated.length - 1] = {
+                    sender: 'ai',
+                    text: fullResponse || 'No response generated.'
+                };
+                return updated;
+            });
+
         } catch (error) {
             console.error('AI Chat Error:', error);
 
-            setMessages((prevMessages) => [
-                ...prevMessages,
-                {
+            setMessages(prev => {
+                const updated = [...prev];
+                updated[updated.length - 1] = {
                     sender: 'ai',
-                    text: 'Unable to connect to the AI server.',
-                },
-            ]);
+                    text: error.message || 'Unable to connect to the AI server.'
+                };
+                return updated;
+            });
+
+        } finally {
+            setIsLoading(false);
         }
     };
 
@@ -79,21 +127,33 @@ const response = await fetch(`${BACKEND_URL}/ai/chat`, {
 
             <div className="aiChatHeader">
                 <div className="aiHeaderLeft">
-                    <div className="aiAvatar">
-                        ✦
-                    </div>
+                    <div className="aiAvatar">✦</div>
 
                     <div>
                         <h3>AI Assistant</h3>
 
                         <div className="aiStatus">
                             <span className="statusDot"></span>
-                            Ready to assist
+                            {isLoading ? 'Generating response...' : 'Ready to assist'}
                         </div>
                     </div>
                 </div>
 
-                <button className="newChatBtn" title="New Chat">
+                <button
+                    className="newChatBtn"
+                    title="New Chat"
+                    onClick={() => {
+                        if (!isLoading) {
+                            setMessages([
+                                {
+                                    sender: 'ai',
+                                    text: 'Hi! I’m your AI coding assistant. Ask me to explain, debug, review, or improve your code.'
+                                }
+                            ]);
+                            setInput('');
+                        }
+                    }}
+                >
                     ↻
                 </button>
             </div>
@@ -106,9 +166,7 @@ const response = await fetch(`${BACKEND_URL}/ai/chat`, {
                         className={`messageRow ${message.sender}`}
                     >
                         {message.sender === 'ai' && (
-                            <div className="messageAvatar">
-                                ✦
-                            </div>
+                            <div className="messageAvatar">✦</div>
                         )}
 
                         <div className={
@@ -116,12 +174,17 @@ const response = await fetch(`${BACKEND_URL}/ai/chat`, {
                                 ? 'userMessage'
                                 : 'aiMessage'
                         }>
- {message.sender === 'ai' ? (
-    <ReactMarkdown>{message.text}</ReactMarkdown>
-) : (
-    message.text
-)
-}                          
+                            {message.sender === 'ai' ? (
+                                message.text ? (
+                                    <ReactMarkdown>
+                                        {message.text}
+                                    </ReactMarkdown>
+                                ) : (
+                                    <span>Thinking...</span>
+                                )
+                            ) : (
+                                message.text
+                            )}
                         </div>
                     </div>
                 ))}
@@ -157,15 +220,17 @@ const response = await fetch(`${BACKEND_URL}/ai/chat`, {
                         value={input}
                         onChange={(e) => setInput(e.target.value)}
                         onKeyDown={handleKeyPress}
+                        disabled={isLoading}
                     />
 
                     <button
-    className="sendButton"
-    onClick={() => sendMessage()}
-    title="Send message"
->
-    ↑
-</button>
+                        className="sendButton"
+                        onClick={() => sendMessage()}
+                        title="Send message"
+                        disabled={isLoading}
+                    >
+                        ↑
+                    </button>
                 </div>
 
                 <p className="chatFooter">

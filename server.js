@@ -648,6 +648,13 @@ socket
 // ==========================================================
 
 
+
+// ==========================================================
+// AI CHAT USING GEMINI
+// ==========================================================
+
+
+
 app.post('/ai/chat', async (req, res) => {
     try {
         const { message, code, language } = req.body;
@@ -658,54 +665,78 @@ app.post('/ai/chat', async (req, res) => {
             });
         }
 
-        const prompt = `You are a fast, helpful coding assistant.
+        const prompt = `You are an expert coding assistant.
 
 Programming language: ${language || 'Not specified'}
 
 Current code:
-${(code || 'No code provided').slice(0, 1500)}
+${(code || 'No code provided').slice(0, 3000)}
 
 User question: ${message}
 
-Give a direct, concise and well-structured answer.
-Use headings and code blocks when useful.`;
+Instructions:
+- Answer the complete question.
+- Explain code step by step when requested.
+- Do not stop halfway through an explanation.
+- Use clear headings and code blocks where useful.
+- Keep the answer easy for a student to understand.
+- Include complete corrected code when asked.`;
 
-        let response;
+        const models = [
+            'gemini-3.8-flash',
+            'gemini-3.5-flash-lite'
+        ];
 
-        try {
-            response = await ai.models.generateContent({
-                model: 'gemini-3.5-flash',
-                contents: prompt,
-                config: {
-                    maxOutputTokens: 256,
-                    temperature: 0.2
-                }
-            });
-        } catch (error) {
-            if (error.status === 503) {
-                response = await ai.models.generateContent({
-                    model: 'gemini-3.5-flash',
+        let stream = null;
+        let lastError = null;
+
+        for (const model of models) {
+            try {
+                console.log(`Starting Gemini streaming: ${model}`);
+
+                stream = await ai.models.generateContentStream({
+                    model,
                     contents: prompt,
                     config: {
-                        maxOutputTokens: 256,
+                        maxOutputTokens: 1000,
                         temperature: 0.2
                     }
                 });
-            } else {
-                throw error;
+
+                break;
+
+            } catch (error) {
+                lastError = error;
+                console.error(`${model} failed:`, error.message);
             }
         }
 
-        return res.json({
-            reply: response.text || 'No response generated.'
-        });
+        if (!stream) {
+            throw lastError || new Error('Gemini unavailable');
+        }
+
+        res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache, no-transform');
+        res.setHeader('X-Accel-Buffering', 'no');
+
+        for await (const chunk of stream) {
+            if (chunk.text) {
+                res.write(chunk.text);
+            }
+        }
+
+        res.end();
 
     } catch (error) {
-        console.error('Gemini AI error:', error);
+        console.error('Gemini streaming error:', error);
 
-        return res.status(500).json({
-            error: 'Unable to get AI response'
-        });
+        if (!res.headersSent) {
+            return res.status(503).json({
+                error: 'AI service is temporarily busy. Please try again.'
+            });
+        }
+
+        res.end();
     }
 });
 
@@ -824,6 +855,7 @@ Rules:
 // RUN CODE USING JUDGE0
 // ==========================================================
 
+
 app.post('/run', async (req, res) => {
     try {
         const {
@@ -832,260 +864,88 @@ app.post('/run', async (req, res) => {
             language = 'cpp',
         } = req.body;
 
-        if (
-            !code ||
-            !code.trim()
-        ) {
+        if (!code || !code.trim()) {
             return res.status(400).json({
                 error: 'Code is required',
             });
         }
 
-        const languageIds = {
-            javascript: 63,
-            python: 71,
-            cpp: 54,
-            java: 62,
+        const compilerIds = {
+            javascript: 'nodejs-24',
+            python: 'python-3.14',
+            cpp: 'g++-15',
+            java: 'openjdk-25',
         };
 
         const selectedLanguage =
             String(language).toLowerCase();
 
-        const languageId =
-            languageIds[
-                selectedLanguage
-            ];
+        const compiler = compilerIds[selectedLanguage];
 
-        if (!languageId) {
+        if (!compiler) {
             return res.status(400).json({
                 error: `Unsupported language: ${language}`,
             });
         }
 
+        const apiKey = process.env.ONLINECOMPILER_API_KEY;
+
+        if (!apiKey) {
+            return res.status(500).json({
+                error: 'OnlineCompiler API key is missing.',
+            });
+        }
+
         console.log(
-            `Running ${selectedLanguage} with Judge0 language ID ${languageId}`
+            `Running ${selectedLanguage} using ${compiler}`
         );
 
-        // --------------------------------------------------
-        // Encode source code and input
-        // --------------------------------------------------
-
-        const encodedCode =
-            Buffer.from(
+        const response = await axios.post(
+            'https://api.onlinecompiler.io/api/run-code-sync/',
+            {
+                compiler,
                 code,
-                'utf8'
-            ).toString('base64');
-
-        const encodedInput =
-            Buffer.from(
-                input || '',
-                'utf8'
-            ).toString('base64');
-
-        // --------------------------------------------------
-        // Submit code
-        // --------------------------------------------------
-
-        const submissionResponse =
-            await axios.post(
-                'https://ce.judge0.com/submissions?base64_encoded=true&wait=false',
-                {
-                    source_code:
-                        encodedCode,
-                    language_id:
-                        languageId,
-                    stdin:
-                        encodedInput,
-                    cpu_time_limit: 2,
-                    wall_time_limit: 5,
+                input,
+                time_limit: 15,
+            },
+            {
+                headers: {
+                    Authorization: apiKey,
+                    'Content-Type': 'application/json',
                 },
-                {
-                    headers: {
-                        'Content-Type':
-                            'application/json',
-                    },
-                    timeout: 15000,
-                }
-            );
-
-        const token =
-            submissionResponse
-                .data?.token;
-
-        if (!token) {
-            console.error(
-                'Judge0 submission response:',
-                submissionResponse.data
-            );
-
-            return res.status(500).json({
-                error:
-                    'Judge0 did not return a submission token.',
-            });
-        }
-
-        console.log(
-            'Judge0 token:',
-            token
-        );
-
-        // --------------------------------------------------
-        // Wait for execution
-        // --------------------------------------------------
-
-        let result = null;
-
-        for (
-            let attempt = 0;
-            attempt < 30;
-            attempt++
-        ) {
-            await new Promise(
-                (resolve) =>
-                    setTimeout(
-                        resolve,
-                        500
-                    )
-            );
-
-            const resultResponse =
-                await axios.get(
-                    `https://ce.judge0.com/submissions/${token}?base64_encoded=true`,
-                    {
-                        timeout: 15000,
-                    }
-                );
-
-            result =
-                resultResponse.data;
-
-            const statusId =
-                result?.status?.id;
-
-            console.log(
-                `Judge0 attempt ${
-                    attempt + 1
-                }:`,
-                result?.status
-                    ?.description
-            );
-
-            // 1 = In Queue
-            // 2 = Processing
-            if (
-                statusId !== 1 &&
-                statusId !== 2
-            ) {
-                break;
+                timeout: 60000,
             }
-        }
-
-        if (!result) {
-            return res.status(500).json({
-                error:
-                    'No execution result received.',
-            });
-        }
-
-        if (
-            result.status?.id === 1 ||
-            result.status?.id === 2
-        ) {
-            return res.status(504).json({
-                error:
-                    'Code execution timed out.',
-            });
-        }
-
-        // --------------------------------------------------
-        // Decode Judge0 response
-        // --------------------------------------------------
-
-        const decodeBase64 = (
-            value
-        ) => {
-            if (!value) {
-                return '';
-            }
-
-            try {
-                return Buffer.from(
-                    value,
-                    'base64'
-                ).toString('utf8');
-            } catch (error) {
-                return value;
-            }
-        };
-
-        const stdout =
-            decodeBase64(
-                result.stdout
-            );
-
-        const stderr =
-            decodeBase64(
-                result.stderr
-            );
-
-        const compileOutput =
-            decodeBase64(
-                result.compile_output
-            );
-
-        console.log(
-            'Program stdout:',
-            stdout
         );
 
-        console.log(
-            'Program stderr:',
-            stderr
-        );
+        const data = response.data;
 
-        console.log(
-            'Compilation output:',
-            compileOutput
-        );
-
-        console.log(
-            'Judge0 status:',
-            result.status
-        );
-
-        // --------------------------------------------------
-        // Return result to frontend
-        // --------------------------------------------------
+        console.log('OnlineCompiler result:', data);
 
         return res.json({
-            stdout,
-            stderr,
-            compile_output:
-                compileOutput,
-            status:
-                result.status
-                    ?.description ||
-                'Finished',
+            stdout: data.output || '',
+            stderr: data.error || '',
+            compile_output: '',
+            status: data.status || 'Finished',
         });
-    } catch (error) {
-        console.error(
-            'RUN CODE ERROR:',
-            error.response?.data ||
-                error.message ||
-                error
-        );
 
-        return res.status(500).json({
+    } catch (error) {
+        console.error('RUN CODE ERROR:', {
+            status: error.response?.status,
+            data: error.response?.data || error.message,
+        });
+
+        return res.status(
+            error.response?.status || 500
+        ).json({
             error:
-                error.response?.data
-                    ?.error ||
-                error.response?.data
-                    ?.message ||
+                error.response?.data?.error ||
+                error.response?.data?.detail ||
                 error.message ||
-                'Unable to run code.',
+                'Code execution failed.',
         });
     }
 });
+
 
 // ==========================================================
 // HOME
