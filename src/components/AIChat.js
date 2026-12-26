@@ -59,62 +59,58 @@ const AIChat = ({ code, language }) => {
                 throw new Error(errorMessage);
             }
 
-            if (!response.body) {
-                throw new Error('Streaming is not supported by this response.');
-            }
+           if (!response.body) {
+    throw new Error('Streaming is not supported by this response.');
+}
 
-            const reader = response.body.getReader();
-            const decoder = new TextDecoder();
+const reader = response.body.getReader();
+const decoder = new TextDecoder();
 
-            let fullResponse = '';
+let fullResponse = '';
 
-            while (true) {
-                const { value, done } = await reader.read();
+const updateLastMessage = (responseText) => {
+    setMessages(prev => {
+        const updated = [...prev];
+        updated[updated.length - 1] = {
+            sender: 'ai',
+            text: responseText
+        };
+        return updated;
+    });
+};
 
-                if (done) break;
+while (true) {
+    const { value, done } = await reader.read();
 
-                fullResponse += decoder.decode(value, {
-                    stream: true
-                });
+    if (done) break;
 
-                setMessages(prev => {
-                    const updated = [...prev];
-                    updated[updated.length - 1] = {
-                        sender: 'ai',
-                        text: fullResponse
-                    };
-                    return updated;
-                });
-            }
+    fullResponse += decoder.decode(value, {
+        stream: true
+    });
 
-            fullResponse += decoder.decode();
+    updateLastMessage(fullResponse);
+}
 
-            setMessages(prev => {
-                const updated = [...prev];
-                updated[updated.length - 1] = {
-                    sender: 'ai',
-                    text: fullResponse || 'No response generated.'
-                };
-                return updated;
-            });
+fullResponse += decoder.decode();
 
-        } catch (error) {
-            console.error('AI Chat Error:', error);
+updateLastMessage(fullResponse || 'No response generated.');
 
-            setMessages(prev => {
-                const updated = [...prev];
-                updated[updated.length - 1] = {
-                    sender: 'ai',
-                    text: error.message || 'Unable to connect to the AI server.'
-                };
-                return updated;
-            });
+} catch (error) {
+    console.error('AI Chat Error:', error);
 
-        } finally {
-            setIsLoading(false);
-        }
-    };
+    setMessages(prev => {
+        const updated = [...prev];
+        updated[updated.length - 1] = {
+            sender: 'ai',
+            text: error.message || 'Unable to connect to the AI server.'
+        };
+        return updated;
+    });
 
+} finally {
+    setIsLoading(false);
+}
+};
     const handleKeyPress = (e) => {
         if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
